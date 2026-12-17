@@ -6,13 +6,14 @@ export const NETWORKS = {
   31337: { name: 'Hardhat local', explorer: null },
   11155111: { name: 'Sepolia', explorer: 'https://sepolia.etherscan.io' },
 }
-export const ADDRESS = deployed.address
+// contract.json address: one string (any network) or {chainId: address}
+export const addressFor = (chainId) => (typeof deployed.address === 'string' ? deployed.address : deployed.address?.[chainId] || null)
 export const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '')
 export const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 export const eth = (wei) => {
   const [i, f = ''] = formatEther(wei).split('.')
-  const frac = f.slice(0, 4).replace(/0+$/, '')
-  return frac ? `${i}.${frac}` : i
+  const frac = f.slice(0, 6).replace(/0+$/, '')
+  return frac ? `${i}.${frac}` : wei > 0n && i === '0' ? '<0.000001' : i
 }
 
 export function parseAmount(text) {
@@ -25,10 +26,10 @@ export const validSeller = (t) => isAddress(t.trim())
 export const normalize = (t) => getAddress(t.trim().toLowerCase())
 
 export const getBrowserProvider = () => (window.ethereum ? new BrowserProvider(window.ethereum, 'any') : null)
-export const contractFor = (runner) => new Contract(ADDRESS, deployed.abi, runner)
+export const contractFor = (runner, chainId) => new Contract(addressFor(chainId), deployed.abi, runner)
 
-export async function loadDeals(provider) {
-  const c = contractFor(provider)
+export async function loadDeals(provider, chainId) {
+  const c = contractFor(provider, chainId)
   const count = Number(await c.dealCount())
   const out = []
   for (let id = 0; id <= count; id++) { // ids may start at 0 or 1; unknown ids revert and are skipped
@@ -49,9 +50,10 @@ export function readable(e) {
   const rules = [
     [/insufficient funds/i, 'Your wallet does not have enough ETH for this amount plus network fees.'],
     [/deadline|not yet|too early|not expired/i, 'The deadline has not passed yet, so a refund is not possible.'],
-    [/only buyer|not buyer|buyer only|not the buyer/i, 'Only the buyer of this deal can do that.'],
+    [/only (the )?buyer|not (the )?buyer|buyer only/i, 'Only the buyer of this deal can do that.'],
     [/only seller|not seller|not the seller/i, 'Only the seller of this deal can do that.'],
-    [/amount|msg\.value|incorrect value|exact/i, 'The deposit must equal the deal amount exactly.'],
+    [/above zero|zero/i, 'Amounts and durations must be above zero.'],
+    [/exactly|msg\.value|incorrect value|exact/i, 'The deposit must equal the deal amount exactly.'],
     [/already|not funded|not created|invalid status|wrong status|status|state/i, 'This deal is not in the right state for that action. Refresh and check its status.'],
     [/network|chain/i, 'Your wallet is on the wrong network.'],
   ]

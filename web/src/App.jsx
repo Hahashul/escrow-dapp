@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Check, Clock, Loader2, LockKeyhole, Plus, RefreshCw, Wallet, X } from 'lucide-react'
 import {
-  ADDRESS, NETWORKS, STATUS, contractFor, countdown, eth, getBrowserProvider, loadDeals, normalize, parseAmount,
+  NETWORKS, addressFor, STATUS, contractFor, countdown, eth, getBrowserProvider, loadDeals, normalize, parseAmount,
   readable, same, short, validSeller,
 } from './lib.js'
 
@@ -12,35 +12,48 @@ export default function App() {
   const [account, setAccount] = useState(null)
   const [chainId, setChainId] = useState(null)
   const [balance, setBalance] = useState(null)
-  const [contractBalance, setContractBalance] = useState(null)
+  const reqId = useRef(0)
+  const offset = useRef(0) // chain time minus wall-clock time, seconds
   const [hasCode, setHasCode] = useState(true)
   const [deals, setDeals] = useState([])
   const [loading, setLoading] = useState(false)
   const [tx, setTx] = useState(null) // {label, state: pending|confirmed|failed, hash, message}
   const [tab, setTab] = useState('buyer')
-  const [now, setNow] = useState(Math.floor(Date.now() / 1000))
+  const chainNow = () => Math.floor(Date.now() / 1000 + offset.current)
+  const [now, setNow] = useState(chainNow)
   const known = NETWORKS[chainId]
+  const addr = addressFor(chainId)
 
-  useEffect(() => { const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000); return () => clearInterval(t) }, [])
+  useEffect(() => { const t = setInterval(() => setNow(chainNow()), 1000); return () => clearInterval(t) }, [])
 
   const refresh = useCallback(async () => {
     if (!provider) return
+    const my = ++reqId.current
+    const stale = () => my !== reqId.current
     try {
-      const net = await provider.getNetwork()
-      setChainId(Number(net.chainId))
-      const ok = (await provider.getCode(ADDRESS)) !== '0x'
+      const net = Number((await provider.getNetwork()).chainId)
+      const block = await provider.getBlock('latest')
+      if (stale()) return
+      offset.current = block.timestamp - Date.now() / 1000
+      setNow(chainNow())
+      setChainId(net)
+      const a = addressFor(net)
+      const ok = !!a && (await provider.getCode(a)) !== '0x'
+      if (stale()) return
       setHasCode(ok)
-      if (!ok) { setDeals([]); setContractBalance(null); return }
-      setContractBalance(await provider.getBalance(ADDRESS))
-      if (account) setBalance(await provider.getBalance(account))
-      setDeals(await loadDeals(provider))
-    } catch (e) { setTx({ label: 'Loading deals', state: 'failed', message: readable(e) }) }
+      if (!ok) { setDeals([]); return }
+      const bal = account ? await provider.getBalance(account) : null
+      const list = await loadDeals(provider, net)
+      if (stale()) return
+      setBalance(bal)
+      setDeals(list)
+    } catch (e) { if (!stale()) setTx((t) => t || { label: 'Loading deals', state: 'failed', message: readable(e) }) }
   }, [provider, account])
 
   useEffect(() => {
     if (!provider) return
     provider.send('eth_accounts', []).then((a) => setAccount(a[0] ? normalize(a[0]) : null)).catch(() => {})
-    const onAcc = (a) => setAccount(a[0] ? normalize(a[0]) : null)
+    const onAcc = (a) => { setAccount(a[0] ? normalize(a[0]) : null); setBalance(null); setTx(null) }
     const onChain = () => window.location.reload()
     window.ethereum.on?.('accountsChanged', onAcc)
     window.ethereum.on?.('chainChanged', onChain)
@@ -49,12 +62,12 @@ export default function App() {
 
   useEffect(() => { setLoading(true); refresh().finally(() => setLoading(false)) }, [refresh])
   useEffect(() => { // refresh whenever the contract emits anything
-    if (!provider || !hasCode) return
-    const f = { address: ADDRESS }
+    if (!provider || !hasCode || !addr) return
+    const f = { address: addr }
     const h = () => refresh()
     provider.on(f, h)
     return () => { provider.off(f, h) }
-  }, [provider, hasCode, refresh])
+  }, [provider, hasCode, addr, refresh])
 
   async function connect() {
     try {
@@ -67,7 +80,7 @@ export default function App() {
     setTx({ label, state: 'pending', message: 'Confirm in your wallet' })
     try {
       const signer = await provider.getSigner()
-      const sent = await fn(contractFor(signer))
+      const sent = await fn(contractFor(signer, chainId))
       setTx({ label, state: 'pending', hash: sent.hash, message: 'Waiting for the network to include it' })
       await sent.wait()
       setTx({ label, state: 'confirmed', hash: sent.hash })
@@ -92,14 +105,14 @@ export default function App() {
             <h1>Pay a stranger without trusting them</h1>
             <p>The buyer locks ETH in a contract. It goes to the seller only when the buyer confirms delivery, and comes back after the deadline if the buyer never does.</p>
           </div>
-          <Vault balance={contractBalance} hasCode={hasCode} deals={deals} />
+          <Vault hasCode={hasCode} deals={deals} />
         </section>
 
         <HowItWorks />
 
         {!provider && <Notice title="No wallet found" text="Install MetaMask (metamask.io) or another browser wallet, then reload this page." />}
         {provider && chainId && !known && <Notice title="Unsupported network" text={`Your wallet is on chain ${chainId}. Switch to Sepolia or a local Hardhat node.`} action={<SwitchButtons />} />}
-        {provider && known && !hasCode && <Notice title="Contract not found on this network" text={`Nothing is deployed at ${short(ADDRESS)} on ${known.name}. Switch network, or deploy the contract and update src/contract.json.`} action={<SwitchButtons />} />}
+        {provider && known && !hasCode && <Notice title="Contract not found on this network" text={addr ? `Nothing is deployed at ${short(addr)} on ${known.name}. Switch network, or deploy the contract and update src/contract.json.` : `The escrow contract is not deployed on ${known.name} yet. Switch network.`} action={<SwitchButtons />} />}
 
         {provider && known && hasCode && (
           <div className="grid">
@@ -121,7 +134,7 @@ export default function App() {
         )}
       </main>
       <TxBar tx={tx} chainId={chainId} close={() => setTx(null)} />
-      <footer>Contract <code>{ADDRESS}</code>{known ? ` on ${known.name}` : ''}</footer>
+      <footer>Contract <code>{addr || 'not deployed on this network'}</code>{known ? ` on ${known.name}` : ''}</footer>
     </div>
   )
 }
@@ -145,12 +158,14 @@ function Header({ account, chainId, known, balance, connect, provider }) {
   )
 }
 
-function Vault({ balance, hasCode, deals }) {
-  const funded = deals.filter((d) => d.status === 1).length
+function Vault({ hasCode, deals }) {
+  const fundedDeals = deals.filter((d) => d.status === 1)
+  const funded = fundedDeals.length
+  const locked = fundedDeals.reduce((n, d) => n + d.amount, 0n)
   return (
     <aside className="vault" aria-label="Funds locked in escrow">
       <div className="vault-label"><LockKeyhole size={16} strokeWidth={1.5} /> Locked in escrow</div>
-      <div className="vault-figure mono">{balance == null || !hasCode ? '—' : eth(balance)}<span>ETH</span></div>
+      <div className="vault-figure mono">{!hasCode ? '—' : eth(locked)}<span>ETH</span></div>
       <div className="vault-meta">{funded} funded {funded === 1 ? 'deal' : 'deals'} · held by the contract, not by anyone's account</div>
     </aside>
   )
@@ -178,7 +193,7 @@ function CreateDeal({ account, connect, run }) {
   const errors = {
     seller: !validSeller(seller) ? 'Enter a valid Ethereum address (0x…)' : same(seller.trim(), account) ? 'The seller cannot be you' : null,
     amount: !wei ? 'Enter an amount greater than 0' : null,
-    dur: !(secs >= 60) || !Number.isFinite(secs) ? 'Deadline must be at least 1 minute' : null,
+    dur: !(secs >= 60) || !Number.isFinite(secs) ? 'Deadline must be at least 1 minute' : secs > 3650 * 86400 ? 'Deadline can be at most 3650 days' : null,
   }
   const bad = Object.values(errors).some(Boolean)
   async function submit(e) {
