@@ -1,5 +1,7 @@
 node_modules/
 artifacts/
 cache/
+web/dist/
 .env
+.env.*
 *.key
