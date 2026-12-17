@@ -12,11 +12,13 @@ async function rpc(method, params = []) {
   if (j.error) { const e = new Error(j.error.message); e.code = j.error.code; e.data = j.error.data; throw e }
   return j.result
 }
+const fakeChain = new URLSearchParams(location.search).get('chain')
 async function load() { if (!accounts.length) accounts = await rpc('eth_accounts') }
 
 window.ethereum = {
   isMock: true,
   request: async ({ method, params }) => {
+    if (method === 'eth_chainId' && fakeChain) return '0x' + Number(fakeChain).toString(16) // ?chain=1 simulates a wrong network
     if (method === 'eth_requestAccounts') { await load(); connected = true; return [accounts[current]] }
     if (method === 'eth_accounts') { await load(); return connected ? [accounts[current]] : [] }
     if (method === 'wallet_switchEthereumChain') return null

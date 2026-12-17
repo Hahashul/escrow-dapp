@@ -3,7 +3,7 @@ import deployed from './contract.json'
 
 export const STATUS = ['Created', 'Funded', 'Released', 'Refunded', 'Cancelled']
 export const NETWORKS = {
-  31337: { name: 'Hardhat local', explorer: null },
+  31337: { name: 'Local dev network', explorer: null }, // dev and mock testing only, not offered to users
   11155111: { name: 'Sepolia', explorer: 'https://sepolia.etherscan.io' },
 }
 // contract.json address: one string (any network) or {chainId: address}

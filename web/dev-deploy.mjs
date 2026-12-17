@@ -7,5 +7,8 @@ const signer = await p.getSigner(0)
 const c = await new ethers.ContractFactory(art.abi, art.bytecode, signer).deploy()
 await c.waitForDeployment()
 const address = await c.getAddress()
-fs.writeFileSync('src/contract.json', JSON.stringify({ address, abi: art.abi }, null, 2))
+const old = JSON.parse(fs.readFileSync('src/contract.json', 'utf8'))
+const map = typeof old.address === 'object' ? old.address : {}
+map['31337'] = address // keeps other chains (Sepolia) untouched
+fs.writeFileSync('src/contract.json', JSON.stringify({ address: map, abi: art.abi }, null, 2))
 console.log('deployed', address)

@@ -103,7 +103,7 @@ export default function App() {
         <section className="intro">
           <div className="intro-text">
             <h1>Pay a stranger without trusting them</h1>
-            <p>The buyer locks ETH in a contract. It goes to the seller only when the buyer confirms delivery, and comes back after the deadline if the buyer never does.</p>
+            <p>The buyer locks ETH in a contract. It goes to the seller only when the buyer confirms delivery, and comes back after the deadline if the buyer never does. Runs on the Sepolia test network.</p>
           </div>
           <Vault hasCode={hasCode} deals={deals} />
         </section>
@@ -111,8 +111,8 @@ export default function App() {
         <HowItWorks />
 
         {!provider && <Notice title="No wallet found" text="Install MetaMask (metamask.io) or another browser wallet, then reload this page." />}
-        {provider && chainId && !known && <Notice title="Unsupported network" text={`Your wallet is on chain ${chainId}. Switch to Sepolia or a local Hardhat node.`} action={<SwitchButtons />} />}
-        {provider && known && !hasCode && <Notice title="Contract not found on this network" text={addr ? `Nothing is deployed at ${short(addr)} on ${known.name}. Switch network, or deploy the contract and update src/contract.json.` : `The escrow contract is not deployed on ${known.name} yet. Switch network.`} action={<SwitchButtons />} />}
+        {provider && chainId && !known && <Notice title="Wrong network" text="This app runs on the Sepolia test network. Switch your wallet to Sepolia to continue." action={<SwitchButtons />} />}
+        {provider && known && !hasCode && <Notice title="Contract not found on this network" text={addr ? `Nothing is deployed at ${short(addr)} on ${known.name}. Switch to Sepolia, or deploy the contract and update src/contract.json.` : `The escrow contract is not deployed on ${known.name}. Switch to Sepolia.`} action={<SwitchButtons />} />}
 
         {provider && known && hasCode && (
           <div className="grid">
@@ -127,7 +127,7 @@ export default function App() {
                 <button className="icon-btn" onClick={() => { setLoading(true); refresh().finally(() => setLoading(false)) }} aria-label="Refresh"><RefreshCw size={16} className={loading ? 'spin' : ''} /></button>
               </div>
               {!account ? <Empty text="Connect your wallet to see your deals" />
-                : mine.length === 0 ? <Empty text={tab === 'buyer' ? 'No deals as buyer yet. Create one on the left.' : 'No one has made you a seller on a deal yet.'} />
+                : mine.length === 0 ? <Empty text={tab === 'buyer' ? 'No deals yet. Create one with the form.' : 'No deals yet. Deals that name you as seller appear here.'} />
                 : <ul className="deal-list">{mine.map((d) => <Deal key={d.id} d={d} account={account} now={now} run={run} />)}</ul>}
             </section>
           </div>
@@ -141,7 +141,7 @@ export default function App() {
 
 function SwitchButtons() {
   const go = (id) => window.ethereum?.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x' + id.toString(16) }] }).catch(() => {})
-  return <div className="row"><button className="btn" onClick={() => go(11155111)}>Switch to Sepolia</button><button className="btn ghost" onClick={() => go(31337)}>Switch to Hardhat</button></div>
+  return <div className="row"><button className="btn primary" onClick={() => go(11155111)}>Switch to Sepolia</button></div>
 }
 
 function Header({ account, chainId, known, balance, connect, provider }) {
