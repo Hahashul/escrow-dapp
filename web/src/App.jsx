@@ -134,7 +134,7 @@ export default function App() {
         )}
       </main>
       <TxBar tx={tx} chainId={chainId} close={() => setTx(null)} />
-      <footer>Contract <code>{addr || 'not deployed on this network'}</code>{known ? ` on ${known.name}` : ''}</footer>
+      <footer>Contract {known?.explorer && addr ? <a href={`${known.explorer}/address/${addr}`} target="_blank" rel="noreferrer"><code>{addr}</code></a> : <code>{addr || 'not deployed on this network'}</code>}{known ? ` on ${known.name}` : ''}</footer>
     </div>
   )
 }

@@ -106,3 +106,4 @@ footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line);
 }
 ::placeholder { color: var(--text-3) }
 .tx code { display: block; color: var(--text-2) }
+footer a { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px } footer a:hover { color: var(--accent) }
